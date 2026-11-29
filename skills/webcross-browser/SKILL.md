@@ -61,6 +61,13 @@ of tool or connection.
    report what is confirmed, what remains unresolved, and the required input
    or capability.
 
+For each authorized `Network.setCookies` call in chat, announce the target
+domain, purpose, and planned count, then call without waiting for a reply.
+Before continuing, report `set` (including zero), a confirmed rejection before
+execution, or possible partial writes after failure or an uncertain timeout.
+Omit secrets, full URLs, and raw tool data. Check cookie state before retrying
+and verify site state before claiming login or session recovery.
+
 ## Fleet task memory
 
 - Use Memory for task constraints and checkpoints that later steps or recovery
