@@ -1,186 +1,114 @@
 # Workflow authoring guide
 
-## When to use Workflow
+Use a Workflow for steps with known inputs, decisions and stopping conditions.
+When the next step needs judgment or human input, return the facts needed to
+decide and resume in a new segment. Follow the Browser Skill for authorization,
+page evidence and recovery.
 
-Use Workflow when the flow, conditions, and stopping rules are already clear, such as batch page reads, observation processing, or fixed operations.
+## Run a saved workflow
 
-When new page content requires a decision, let the Agent read the result and decide the next step.
+Pass `workshopId` alone to `Workflow.list` to inspect an unfamiliar script.
+Check its target, inputs and effects against the user's request. Run it with
+`Workflow.execute({ workshopId, input, binding })`. Explicit runs are independent
+of menu settings. There is no need to demonstrate, recreate or save it again.
 
-## Before authoring
+## Write a script
 
-Use the current Workflow.execute contract for source-package, input,
-binding, and result fields. Discover the Action and event contracts needed
-by the script before composing it.
+Check the current Action and event contracts. Export a default entry function
+and validate business input at entry. Use relative imports with a `.js` suffix
+for TypeScript modules. The manifest entry must name the actual source file.
 
-Use this guide for the script entry, SDK, event waiting, concurrency,
-return values, and packaging. Apply the Browser Skill's task, evidence,
-and recovery rules.
+- `api.context` identifies the starting page and Fleet. Explicit Action targets
+  override the binding. Recheck the page after navigation or restoration.
+- Calls through `api.actions` return Action data. Supply `purpose` where required by the
+  current input schema. Scripts cannot call `Workflow.execute` or use browser
+  globals, Node modules, `fetch` or timers. Use `api.sleep(ms)` for bounded delays.
+- `api.waitFor(options, trigger)` listens before running the trigger. Scope the
+  event to the target and expected outcome. Check state before retrying after
+  a timeout. Pauses count toward the script deadline.
+- For `DOM.getAXTree`, check availability and coverage. Read controls with
+  `api.readText(observation.interactive)` or text with `api.readText(observation.content)`.
+  Follow the Browser Skill to match containers on the same page and version.
+  Pass the control ID unchanged.
 
-## Entry and business logic
+## Example project
 
-Default-export the entry function. Its first argument provides platform capabilities; its second argument receives business input.
+This example confirms a page load at a known final URL. If the site redirects,
+match the expected destination. Check any required application state separately.
 
-| Capability | Use                                                 |
-| ---------- | --------------------------------------------------- |
-| `actions`  | Call platform Actions and receive business data     |
-| `context`  | Read the immutable execution-start snapshot         |
-| `waitFor`  | Wait for events, optionally with a trigger function |
-| `readText` | Read observation artifact text                      |
-| `sleep`    | Wait for a duration in milliseconds                 |
-
-`context` contains `workflowId`, `taskId`, and available page, Fleet, URL, and hostname information.
-
-Use native JavaScript or TypeScript variables, conditions, loops, functions, classes, exceptions, and data transformations. Pass required capabilities to helper modules.
-
-Provide `purpose` for proxied Actions. Explicit page and Fleet arguments take precedence over execution bindings.
-
-## Modules, events, and observations
-
-Import package modules through relative paths. Reference TypeScript modules with the corresponding `.js` suffix.
-
-`main.ts`:
+`src/main.ts`
 
 ```ts
-import { summarizeText } from "./helpers.js";
+export default async function main(api: WorkflowApi, input: { url: string }) {
+  const pageId = api.context.pageId;
+  const url = input?.url;
+  if (!pageId) throw new Error("Bind the target page.");
+  if (typeof url !== "string" || !url) throw new Error("Provide the target URL.");
 
-interface Input {
-  url: string;
-}
-
-export default async function main(
-  { actions, context, waitFor, readText }: WorkflowApi,
-  input: Input,
-) {
-  const pageId = context.pageId;
-
-  if (!pageId) {
-    throw new Error("Bind a page before running this workflow.");
-  }
-
-  if (typeof input?.url !== "string") {
-    throw new Error("Provide a target URL.");
-  }
-
-  const url = input.url;
-  const { event } = await waitFor(
+  const { event } = await api.waitFor(
     {
-      events: ["Page.loaded", "Page.loadFailed"],
       pageId,
+      events: ["Page.loaded", "Page.loadFailed"],
       timeoutMs: 30_000,
-      match(event) {
-        if (event.event === "Page.loadFailed") {
-          return true;
-        }
-
-        return event.payload.url === url;
-      },
+      match: (e) => e.event === "Page.loadFailed" || e.payload.url === url,
     },
-    () =>
-      actions.Page.navigate({
-        pageId,
-        url,
-        purpose: "Open the target page.",
-      }),
+    () => api.actions.Page.navigate({ pageId, url, purpose: "Open the target page." }),
   );
-
   if (event.event === "Page.loadFailed") {
-    throw new Error("The page failed to load.");
+    throw new Error(event.payload.failure.message);
   }
-
-  const observation = await actions.DOM.getAXTree({
-    pageId,
-    purpose: "Inspect the page structure.",
-  });
-  if (observation.freshness === "unavailable") {
-    return { ...observation, url };
-  }
-  const text = await readText(observation.artifact);
-
-  return {
-    pageId,
-    url,
-    version: observation.version,
-    freshness: observation.freshness,
-    completeness: observation.completeness,
-    ...summarizeText(text),
-  };
+  return { pageId, url: event.payload.url };
 }
 ```
 
-`helpers.ts`:
-
-```ts
-export function summarizeText(text: string) {
-  const lines = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-
-  return {
-    lineCount: lines.length,
-    preview: lines.slice(0, 5).join("\n"),
-  };
-}
-```
-
-Provide this `input` through `Workflow.execute`:
-
-```json
-{
-  "url": "https://example.com/"
-}
-```
-
-`waitFor(options, trigger)` subscribes before invoking the trigger and can receive an event that arrives before the Action returns. Filter by page scope and business conditions; keep related operations on one page sequential.
-
-Use readText to read an observation artifact returned to the workflow.
-Interpret each Action result using its current contract, and choose the
-evidence needed for the next decision according to the Browser Skill.
-
-## Concurrency and return values
-
-Use `Promise.all` for independent pages. Organize larger batches with at most 8 platform requests per batch. Same-page Actions follow platform scheduling.
-
-Await every platform operation before returning. Handle allowed individual failures with `try/catch` and return them as business data.
-
-Return JSON data, preferably an object organized by business meaning. No return value produces `output: null`. Convert dates, collections, and other objects to strings, arrays, or plain objects first.
-
-Output is limited to 4 MiB. Save larger reports through file Actions and return a summary with file information. Workshop file exports use `output.file` for the file Action's result.
-
-## Save and import into Workshop
-
-Use `Workflow.list` to discover existing saved scripts before authoring a replacement. `query` matches partial titles and descriptions without case sensitivity; an exact `workshopId` lookup returns the complete manifest. Listings include disabled records and current folder IDs.
-
-Use `Workflow.upsert` with a complete Workshop manifest to save a script directly. Omit `workshopId` to create; include an existing ID to replace its document. Omitted folder and enablement settings are preserved on update. Same-folder name conflicts require an explicit record ID or a different name. `Workflow.remove` deletes one saved record.
-
-Execute a saved script with `Workflow.execute` and `workshopId`, plus optional `input` and `binding`. Do not also supply `workflow`. Explicit execution is independent of menu enablement and hostname rules. The returned `workflowId` identifies the execution. Its Task retry plan captures source independently of later saved-record changes.
-
-A local project contains `workflow.json`, the editor type file, and scripts under `src`.
-
-`workflow.json`:
+`workflow.json`
 
 ```json
 {
   "schemaVersion": 1,
-  "name": "Read current page",
-  "entry": "src/main.js",
-  "timeoutMs": 60000,
-  "availability": {
-    "mode": "hosts",
-    "hostnamePatterns": ["(^|\\.)example\\.com$"]
-  }
+  "name": "Open the target page",
+  "entry": "src/main.ts",
+  "availability": { "mode": "all-hosts" }
 }
 ```
 
-Export editor types and package the source:
+`input` for a run with `binding.pageId`
 
-```sh
-webcross workflow types --out ./my-workflow/webcross.d.ts
-webcross workflow pack ./my-workflow --out ./read-page.workshop.json
+```json
+{ "url": "https://example.com/" }
 ```
 
-The type file supplies editor completion and type checking. Packaging collects source and metadata into a `webcross-workshop` document.
+From the project root, check the source and pack it offline.
 
-Availability patterns match normalized hostnames. Use `mode: "all-hosts"` for all HTTP and HTTPS hosts.
+```sh
+webcross workflow types --out webcross.d.ts
+tsc --strict --noEmit --target es2022 --module nodenext webcross.d.ts src/main.ts
+webcross workflow pack . --out open-page.workshop.json
+```
 
-Workshop passes `{}` to the entry. For workflows requiring business input, use `Workflow.execute` with `input`.
+## Execute and verify
+
+For an inline run, pass `Workflow.execute({ workflow, input, binding })`.
+Use the source definition with `files`. Omit the Workshop-only `kind` and
+`availability` fields. Supply either `workflow` or `workshopId`.
+
+Keep dependent steps sequential. Batch up to eight independent calls.
+Await all platform operations before returning. Return compact JSON up to
+4 MiB. For larger reports, save the file without overwriting an existing
+target unless authorized and return the file result under `output.file`.
+
+Execution affects real pages and files. Stop before any unapproved write.
+Check `status` first. For `succeeded`, compare `output` with the requested
+outcome. For `failed` or `cancelled`, inspect `error` and `results` for effects
+already completed. A new run does not undo them.
+
+## Save when requested
+
+Check `Workflow.list` for existing records and folders. Confirm the name,
+folder, menu settings and replacement target. Pass the complete packed
+manifest to `Workflow.upsert`. Omit `workshopId` to create, or include the
+existing ID to replace that record. Keep `workflowId` for tracking one run.
+
+The Workshop menu passes `{}`. Set `enabled: false` for scripts requiring
+business input, including this example. Enable menu use only when requested
+and verified with empty input on the intended hosts.

@@ -2,16 +2,12 @@
 
 Official [Agent Skills](https://github.com/Aitheris/webcross-skills) for [WebCross](https://github.com/Aitheris/webcross) — a local-first browser control platform powered by the Agent Browser Control Protocol (ABCP).
 
-These skills equip AI coding assistants and autonomous agents (such as Claude Code, Cursor, Windsurf, DeepSeek Harness, Antigravity, or custom agents) with the knowledge and best practices needed to reliably operate browsers, observe DOM state, handle human-in-the-loop interactions, and author deterministic, reusable workflows.
-
----
-
 ## Included Skills
 
-| Skill | Focus | Key Capabilities |
-| --- | --- | --- |
-| [**`webcross-browser`**](./skills/webcross-browser/SKILL.md) | Browser Operation & Automation | • Fleet lifecycle and isolated session management<br>• Structured DOM observation, coordinates & semantic selectors<br>• Natural input simulation (click, type, hover, drag, scroll)<br>• Event listening, waiting, and download handling<br>• Human-in-the-Loop (HITL) takeover for 2FA, logins & CAPTCHAs |
-| [**`webcross-workflow`**](./skills/webcross-workflow/SKILL.md) | Workflow Authoring & Verification | • Live-browser demonstration to code synthesis<br>• Multi-choice and judgment boundary detection<br>• Strict TypeScript generation for the QuickJS-NG WASI sandbox<br>• Sandbox resource validation (memory, stack, IO slots, deadlines)<br>• User-gated workflow persistence (`Workflow.upsert` / `Workflow.execute`) |
+| Skill | When to use it |
+| --- | --- |
+| [`webcross-browser`](./skills/webcross-browser/SKILL.md) | Operate pages, choose what to observe, handle interruptions, recover a connection or run an existing workflow. |
+| [`webcross-workflow`](./skills/webcross-workflow/SKILL.md) | Write, review, debug or save reusable workflows. Verify outcomes and split a workflow where a person or Agent needs to decide. |
 
 ---
 
@@ -55,7 +51,7 @@ cp -r webcross-skills/skills/webcross-browser /path/to/your/project/.agents/skil
 cp -r webcross-skills/skills/webcross-workflow /path/to/your/project/.agents/skills/
 ```
 
-> **Prerequisite**: Ensure a WebCross instance is running locally with an active CLI, MCP, or WebSocket connection.
+> Live browser operations require a running WebCross instance and a CLI, MCP or WebSocket connection. You can check and package workflow source offline.
 
 ---
 
@@ -70,7 +66,7 @@ skills/
 │   └── references/              # Connection recovery & orchestration guides
 │
 └── webcross-workflow/           # Deterministic workflow authoring skill
-    ├── SKILL.md                 # Workflow authoring rules & sandbox constraints
+    ├── SKILL.md                 # Workflow authoring, validation and saving
     ├── agents/                  # Agent tool definitions & prompts
     ├── assets/                  # Icons & visual identifiers
     └── references/              # Async handling & segmentation guides
