@@ -14,22 +14,29 @@ of menu settings. There is no need to demonstrate, recreate or save it again.
 
 ## Write a script
 
-Check the current Action and event contracts. Export a default entry function
-and validate business input at entry. Use relative imports with a `.js` suffix
-for TypeScript modules. The manifest entry must name the actual source file.
+Check the current Action and event contracts. Scripts run in an isolated
+QuickJS-NG WASI worker (`64 MiB` heap, `512 KiB` native stack, `8` concurrent
+IO slots, `64` queued IO calls, and a `30 min` default deadline that continues
+ticking while paused). `URL`, `fetch`, `setTimeout`, `document`, `window`, Node
+modules, and nested `Workflow.execute` do not exist; use `api.sleep(ms)`,
+`api.context`, `Date.now()`, and pure ECMAScript helpers. Export a default entry
+function and validate business input at entry. Use relative imports with a
+`.js` suffix for TypeScript modules. The manifest entry must name the actual
+source file.
 
 - `api.context` identifies the starting page and Fleet. Explicit Action targets
   override the binding. Recheck the page after navigation or restoration.
 - Calls through `api.actions` return Action data. Supply `purpose` where required by the
-  current input schema. Scripts cannot call `Workflow.execute` or use browser
-  globals, Node modules, `fetch` or timers. Use `api.sleep(ms)` for bounded delays.
+  current input schema. Use `api.sleep(ms)` for bounded delays.
 - `api.waitFor(options, trigger)` listens before running the trigger. Scope the
   event to the target and expected outcome. Check state before retrying after
   a timeout. Pauses count toward the script deadline.
-- For `DOM.getAXTree`, check availability and coverage. Read controls with
-  `api.readText(observation.interactive)` or text with `api.readText(observation.content)`.
-  Follow the Browser Skill to match containers on the same page and version.
-  Pass the control ID unchanged.
+- Reserve `DOM.getAXTree` for discovery or layout changes rather than pagination
+  or polling loops, and check availability and coverage. Read controls with
+  `api.readText(observation.interactive)` or text with `api.readText(observation.content)`
+  inside a narrow helper scope so large strings (up to `4 MiB`) can be
+  garbage-collected inside the `64 MiB` heap. Follow the Browser Skill to match
+  containers on the same page and version, and pass the control ID unchanged.
 
 ## Example project
 
@@ -93,21 +100,28 @@ Use the source definition with `files`. Omit the Workshop-only `kind` and
 `availability` fields. Supply either `workflow` or `workshopId`.
 
 Keep dependent steps sequential. Batch up to eight independent calls.
-Await all platform operations before returning. Return compact JSON up to
-4 MiB. For larger reports, save the file without overwriting an existing
-target unless authorized and return the file result under `output.file`.
+Await all platform operations before returning. Wrap allowed per-item failures
+in `try/catch` and return them as business data. Return plain JSON values up
+to 4 MiB: returning nothing produces `output: null`, and non-plain objects such
+as `Date`, `Map` or `Set` must be converted to strings, arrays or plain objects
+first. For larger reports, save the file without overwriting an existing target
+unless authorized and return the file result under `output.file`.
 
 Execution affects real pages and files. Stop before any unapproved write.
-Check `status` first. For `succeeded`, compare `output` with the requested
-outcome. For `failed` or `cancelled`, inspect `error` and `results` for effects
-already completed. A new run does not undo them.
+`Workflow.execute` resolves even when a run fails or cancels: check
+`status === "succeeded"` first, then compare `output` with the requested
+outcome. For `failed` or `cancelled`, inspect `error` (`source.file`,
+`source.line`, `action`, `actionCode`) and `results` for effects already
+completed. A new run does not undo them.
 
 ## Save when requested
 
-Check `Workflow.list` for existing records and folders. Confirm the name,
+Check `Workflow.list` for existing records and folders (Workshop folders are
+managed in the WebCross UI, not created by Agent Actions). Confirm the name,
 folder, menu settings and replacement target. Pass the complete packed
 manifest to `Workflow.upsert`. Omit `workshopId` to create, or include the
-existing ID to replace that record. Keep `workflowId` for tracking one run.
+existing ID to replace that record. Keep `workflowId` for tracking one run; a
+run captures source independently of later saved-record updates.
 
 The Workshop menu passes `{}`. Set `enabled: false` for scripts requiring
 business input, including this example. Enable menu use only when requested

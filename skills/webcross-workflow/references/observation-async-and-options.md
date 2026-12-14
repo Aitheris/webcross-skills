@@ -17,11 +17,16 @@ without a document load.
 
 ## Local updates and submissions
 
-Identify a signal that ties the new result to this request, such as a query ID
-or a changed result for the requested filter. Stop before using old options or
-rows. If using `Network.readApi`, record the baseline before triggering and
-check matching requests for errors. A failed request can be `finished`, and
-`pendingCount === 0` alone says nothing about the result.
+Debounced inputs (e.g. 300–800 ms), cascading controls, and local table or XHR
+reloads emit **no Agent event** and cannot use `api.waitFor`. Record a baseline
+such as `sinceMs = Date.now()` or a prior state fingerprint before triggering
+once, then poll with a bounded deadline and `200–500 ms` `api.sleep` backoff
+using `DOM.getDetails`, `DOM.inspectSelect` or `Network.readApi`. Identify a
+signal that ties the new result to this request, such as a query ID or a
+changed result for the requested filter, and stop before using old options or
+rows. If using `Network.readApi`, check matching requests for errors—a failed
+request can be `finished`, and `pendingCount === 0` alone says nothing about the
+result.
 
 This example assumes the site exposes a unique request ID and an explicit
 outcome on the result element. Pass the ID of the current request on the
@@ -83,9 +88,11 @@ before drawing conclusions about absence or uniqueness.
 
 Prefer `Input.click`'s `openedPages` when available. Otherwise listen for
 `Page.open` before triggering and correlate the page with the intended link
-and Fleet. Resolve ambiguity before switching pages. Check the new `pageId`
-with `Page.getState`. If still loading, wait for that page and recheck its
-state on timeout. Registration alone does not establish readiness.
+and Fleet. Resolve ambiguity before switching pages. Because a new tab can
+finish loading before a second `waitFor(["Page.loaded"])` attaches, always check
+the new `pageId` with `Page.getState` first and wait for `Page.loaded` or
+`Page.loadFailed` **only when `status === "loading"`**; recheck its state on
+timeout. Registration alone does not establish readiness.
 
 ## Downloads
 
@@ -129,11 +136,16 @@ reserving or triggering again.
 - For native controls, read unknown choices with `DOM.inspectSelect` and use
   `Input.select`. For a custom list, open it, inspect the relevant options and
   use ordinary input. Confirm the resulting selection.
-- Exclude disabled options. If availability or identity is unknown, resolve
-  it before choosing. Identify placeholders and management commands from the
-  actual control. Prefixes like "New" can be part of valid names.
+- Strip non-interactive states (`disabled`, `aria-disabled="true"`) and apply a
+  task blacklist before matching: exclude empty/placeholder entries (`""`,
+  `"Select..."`, `"请选择"`, `"--"`, unintended `"All"`), embedded management
+  commands (`"+ New..."`, `"Create..."`, `"Manage..."`, `"Clear"`, `"Load more"`),
+  and wrong-environment or unavailable entries (keeping in mind that prefixes
+  like `"New"` can belong to valid item names).
 - Match an explicit value exactly. Match labels only when the task permits
   it. Never substitute a same-label option for a missing ID.
-- Stop on zero matches. Select a single verified match. For multiple matches,
-  use a confirmed rule only if it produces a unique winner. Otherwise return
-  the candidates for a decision.
+- Enforce cardinality fail-closed: throw immediately on `0` matches; select
+  deterministically on `1` match; for `> 1` matches, use a user-confirmed
+  deterministic tie-breaker only if it produces a unique winner (`compare !== 0`),
+  otherwise fail closed or return the candidates for a decision—never silently
+  pick the first item.

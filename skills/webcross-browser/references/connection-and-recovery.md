@@ -25,10 +25,10 @@ If the application is closed and launch is in scope, run `webcross launch`
 locally and wait for readiness. The CLI registers during command startup.
 
 - Without authentication, omit `--agent-id` and `--profile` on the first
-  call. Save `agentId` and `eventCursor` from `session.ready.data`. Pass
-  `--agent-id` on later calls or a new identity will be created. Keep this
-  identity separate from other Agents. Do not combine it with `--profile`
-  or `ABCP_PROFILE`.
+  call. Save `agentId` and `eventCursor` from `session.ready.data`. `agentId`
+  is a routing handle, not a credential: pass `--agent-id` on later calls or a
+  new identity will be created, keep it separate from other Agents, and do not
+  combine it with `--profile` or `ABCP_PROFILE`.
 - For paired use, pass the invitation to `webcross pair` on stdin. Reuse
   the resulting Profile with `--profile` when required. Keep invitation
   contents out of arguments and ordinary configuration.
@@ -60,7 +60,8 @@ registration before business calls, even on authenticated connections.
    `notifications.resourceSubscriptions` and advertise the capabilities
    actually supported. On updates, read events through `abcp_read_events`
    from the saved cursor. After interruption, restore listening and recover
-   missed events. Register again if the server reports identity expiry.
+   missed events. An open listener does not keep an unauthenticated identity
+   valid indefinitely; register again if the server reports identity expiry.
 
 ### Legacy MCP (2025-11-25)
 
@@ -142,9 +143,10 @@ After the handshake send `System.register` before other Actions.
 ```
 
 Check the response ID, absence of JSON-RPC errors and
-`result.data.registered === true`. Save registration data from `result.data`.
-Use new request IDs for `System.getCapabilities` and `System.listEvents`.
-Use the catalog's dot-separated Action names.
+`result.data.registered === true`. Save `agentId`, `eventCursor`,
+`catalogRevision`, `guideRevision`, and `eventCatalogRevision` from
+`result.data`. Use new request IDs for `System.getCapabilities` and
+`System.listEvents`. Use the catalog's dot-separated Action names.
 
 Use `events.watch` and `events.unwatch` for live delivery. Events arrive as
 `System.notification`. Recover gaps with `events.read` after reconnecting and
