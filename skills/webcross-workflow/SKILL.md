@@ -51,9 +51,10 @@ methods, serialization rules, and Workshop saving contract. Pair automatic
   `Input.press`, checkbox toggles or `Input.select`) when the next selector is
   already known and unaffected.
 - Reuse a result that already establishes the needed fact. For verification and
-  polling of known targets, prefer lightweight live probes (`DOM.getDetails`
-  `query` with `dom`, `text`, `attributes` or `state` up to 64 targets;
-  `DOM.inspectSelect`; `Page.getState`; or `Network.readApi`). Only use
+  polling of known targets, prefer `DOM.getDetails` with `text`, `attributes`
+  or `state` for up to 64 targets, `DOM.inspectSelect`, `Page.getState` or
+  `Network.readApi`. Reserve `dom` for local structure at explicit targets.
+  Only use
   `DOM.getDetails` with `version` and `nodeIds` to read saved snapshot fields,
   which do not confirm current live state. Do not pre-scroll with `Input.scroll`
   before `Input.click` (which already handles scrolling and occlusion). A
@@ -90,9 +91,9 @@ applicable decision still open, wait for confirmation before proceeding.
 fails or cancels. Check `status === "succeeded"` before using `output`. On
 failure or cancellation, inspect `error` and `results` for completed effects as
 described in the [authoring guide](../webcross-browser/references/workflow-orchestration.md)
-before repairing or retrying. Never repeat a write to prove it worked. Make at
-most two evidence-based repair attempts on the same blocked step before asking
-for help.
+before repairing or retrying. Never repeat a write to prove it worked.
+For login or verification, follow the Browser Skill's handoff immediately.
+For other failures, attempt at most two evidence-based repairs per step.
 
 For [handoff, validation and delivery](references/segmentation-and-validation.md),
 read the section for the current task. Report what was verified, what remains

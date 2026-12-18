@@ -128,10 +128,10 @@ invitation, or `ws.url` and `ws.headers.Authorization` in automatic mode.
 Pass the ticket only through the authorized client's required input. No
 CLI exchange is needed. Use the ticket once within two minutes. Expiry
 does not end an established connection. Copying again replaces the unused
-ticket. Obtain a fresh invitation after a failed handshake, disconnect or
-host restart. Identity revocation ends its connections and invalidates tickets.
+ticket. Obtain a fresh invitation if the connection fails, closes or
+WebCross restarts. Identity revocation ends its connections and invalidates tickets.
 
-After the handshake send `System.register` before other Actions.
+Once connected, send `System.register` before other Actions.
 
 ```json
 {

@@ -85,8 +85,8 @@ webcross workflow pack . --out segment.workshop.json
 ## Workshop menu and saving
 
 The menu passes `{}`. Keep `enabled: false` when required inputs come from
-the Agent. For requested menu use, verify safe defaults, host availability
-and page prerequisites with empty input. Menu settings do not restrict
+the Agent. For requested menu use, verify safe defaults, matching website
+hostnames and page prerequisites with empty input. Menu settings do not restrict
 explicit execution by `workshopId`.
 
 Before saving, use `Workflow.list` to check names, existing records and

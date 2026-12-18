@@ -1,9 +1,10 @@
 # Workflow authoring guide
 
 Use a Workflow for steps with known inputs, decisions and stopping conditions.
-When the next step needs judgment or human input, return the facts needed to
-decide and resume in a new segment. Follow the Browser Skill for authorization,
-page evidence and recovery.
+Process items sequentially and release temporary tabs as you go. When a step
+needs judgment or human action, end the segment immediately and return the
+affected page, reason and checkpoint. The caller follows the Browser Skill
+for handoff and recovery before starting another segment.
 
 ## Run a saved workflow
 
@@ -125,4 +126,4 @@ run captures source independently of later saved-record updates.
 
 The Workshop menu passes `{}`. Set `enabled: false` for scripts requiring
 business input, including this example. Enable menu use only when requested
-and verified with empty input on the intended hosts.
+and verified with empty input on the intended websites.

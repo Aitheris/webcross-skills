@@ -23,8 +23,8 @@ tool or connection.
   instead of silently switching.
 - Pages in a Fleet share site state. Check existing Fleets (`System.register` or
   `Fleet.list`) by `name`, `tags`, and `memory` first; reuse a suitable Fleet
-  for related pages and keep unrelated accounts isolated. Independent reads can
-  proceed together. When creating a new Fleet with `Fleet.create`, provide a
+  for related pages and keep unrelated accounts isolated.
+  When creating a new Fleet with `Fleet.create`, provide a
   concise, recognizable `name` in the user's current language reflecting its
   business purpose or workflow, and 1–3 concise, non-redundant `tags` for the
   domain or purpose without repeating the same wording between `name` and
@@ -36,21 +36,52 @@ tool or connection.
   current language naming the specific target or region and the intended effect
   or evidence, avoiding generic task goals, bare tool labels or sensitive
   values. Events report changes and cannot be called as Actions.
-- Use Fleet Memory (`Memory.get`, `Memory.list`, `Memory.save`) to preserve
-  cross-session task context without storing secrets, passwords, cookies, or
-  tokens. When resuming or reusing a Fleet, read `memory` from `System.register`
-  or `Memory.get` to understand prior goals, site conventions, and checkpoints,
-  then verify live page evidence and authorization independently before acting.
-  Memory is shared across tasks in the same Fleet, so preserve context still
-  needed by other work, remove obsolete notes only when appropriate, and call
-  `Memory.save` with the last read `expectedRevision` at key milestones, human
-  handoffs, recovery, or completion rather than after every minor step.
+- Before every task, including a saved Workflow, read fresh Fleet `memory`
+  from this task's `System.register` or `Memory.get`. Check relevant blockers
+  before acting. Verify live evidence and authorization independently.
+- Save only lasting preferences and constraints, reusable lessons, unfinished
+  task checkpoints and unresolved blockers. Keep raw results, page snapshots
+  and action logs in the session. Never store secrets.
+- Update entries in place, merge duplicates and remove obsolete details.
+  Clear temporary notes for completed or canceled tasks. Summarize long
+  memory on save. Preserve active constraints, pending work
+  across tasks and each unresolved blocker's scope and recovery conditions
+  regardless of age.
+- Use `Memory.save` with the last read `expectedRevision` for updates. On
+  conflict, reread and merge. Use `Memory.delete` only if nothing remains.
+
+## Handle login and verification
+
+- When login, a CAPTCHA or another verification blocks progress, immediately
+  stop affected work and automatic movement. Keep the page open, call
+  `Hitl.requestPause` and notify the user. Never retry, autofill or switch
+  tabs or Fleets to bypass the check.
+- Apply shared login blocks across tabs requiring that account. Limit local
+  challenges to the affected page or operation. For site-wide or unclear
+  scope, stop related work across the site.
+- In Fleet memory, group blockers by site, account and affected operation.
+  Record the cause, required human step and recovery condition. Keep distinct
+  challenges separate from each other and from task checkpoints. Use page IDs
+  only to locate tabs.
+- On a related task, user update or page change, check once per blocker per
+  task using read-only evidence. Another tab in the same Fleet can confirm
+  shared login for the intended account. A page or operation challenge needs
+  evidence of that specific check passing. If the original tab is gone and
+  evidence is missing, a new task may visit the target once as its check.
+  If blocked or uncertain, retain the note and stop without polling.
+- On confirmed recovery, clear only the matching blocker without waiting for
+  user acknowledgment. Resolve the matching pause with `Hitl.resolvePause`
+  when authorized.
+  After shared login recovers, a stale tab may need one safe reload or
+  navigation before resuming. Stop immediately if challenged again.
 
 ## Decide the next step
 
 Identify the requested outcome, the authorized scope and what would prove
-success. Use current evidence first. Acquire only missing facts, act once and
-read what the result confirms. Stop when the outcome is established.
+success. Work at a human pace. Reuse suitable tabs, open one at a time and
+process items sequentially across tabs and Workflows. Wait for each navigation
+or interaction to take effect before the next. Reuse evidence, acquire only
+missing facts and stop once the outcome is established.
 
 | Missing fact | Where to look |
 | --- | --- |
@@ -129,11 +160,14 @@ restoration, use `Page.list` and observe again.
 ### DOM.getDetails: live query vs saved snapshot
 
 - **`query` (`source: "live"`)**: Reads current page facts for up to 64
-  `targets` (`id` or `selector`) using `view: "dom"` (`maxDepth`,
-  `includeShadowDom`), `"text"` (`rendered` or `textContent`), `"attributes"`
-  (attribute list or `"*"`) or `"state"` (live value, checked, disabled,
-  selected, expanded). `dom` and `text` may omit `targets` to read the whole
-  page. Use `query` to confirm live changes after input or submission.
+  `targets` (`id` or `selector`). Prefer `"text"` (`rendered` or `textContent`),
+  `"attributes"` (attribute list or `"*"`) or `"state"` (live value, checked,
+  disabled, selected, expanded) to confirm changes after input or submission.
+  Only `"text"` can omit `targets` to read page text.
+- Use `DOM.getAXTree` for page discovery. Use `view: "dom"` only for local
+  structure at explicit `targets` (`maxDepth` defaults to 2, `includeShadowDom`
+  defaults to true). If `value.truncationReasons` includes `item-node-budget`
+  and structure is missing, query a more specific descendant.
 - **`version` + `nodeIds` (`source: "snapshot"`)**: Retrieves complete saved
   nodes from the latest `DOM.getAXTree` `version` (up to 64 listed IDs,
   including untruncated nodes). Mutually exclusive with `query`; never treat
@@ -147,11 +181,8 @@ restoration, use `Page.list` and observe again.
   routine fallback. Use `Page.click` only for raw viewport coordinates (e.g.
   canvas) without scrolling. When a click opens tabs, read `openedPages` and
   confirm readiness before acting.
-- **Typing, keys, files & credentials**: `Input.type` appends by default (pass
-  `clear: true` to replace, or `text: "", clear: true` to clear). For saved
-  credentials, inspect `credentials` from `Page.getState` and pass
-  `credential` to `Input.type` (when filling a sign-in form, omit `id`,
-  `selector`, `clear` and `delayMs`; never read back saved values). Never use
+- **Typing, keys & files**: `Input.type` appends by default (pass `clear: true`
+  to replace, or `text: "", clear: true` to clear). Never use
   `Input.type` on file inputs—use `File.handleChooser` with `files` and the
   control's `id` or `selector`. `Input.press` (e.g. `Enter`) does not confirm
   submission; verify outcomes separately.
@@ -201,9 +232,15 @@ restoration, use `Page.list` and observe again.
 - Before collecting page data, start automatic mouse movement with `Input.move`
   and `auto: true`. Stop it with `auto: false` on completion, failure or
   cancellation. In Workflows use `finally`.
-- Release only authorized temporary resources. Preserve reused pages and Fleets.
-  Never restart shared services, change access settings or switch backends to
+- Never restart shared services, change access settings or switch backends to
   work around a blocker.
+
+## Release temporary tabs
+
+Close spent temporary tabs promptly with `Page.close`. On completion, failure,
+cancellation or handoff, review `Page.list` and close only disposable tabs
+opened by this task. Preserve existing or unowned tabs, Fleets, useful results,
+tabs the user wants kept, unsaved work and pages awaiting human action.
 
 ## Recover or stop
 
