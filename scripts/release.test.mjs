@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import {
   cpSync,
   mkdtempSync,
@@ -93,6 +93,26 @@ test("builds three verifiable attachments exclusively from the tagged commit", (
     firstZip,
   );
   assert.throws(() => buildRelease(f.root, f.key, "v1.1.0"), /tag/);
+});
+
+test("uses the workspace release version while keeping skills at the tagged commit", (context) => {
+  const f = fixture(context);
+  f.commit();
+  f.git("tag", "v1.1.0");
+  const skill = path.join(f.root, "skills/webcross-browser/SKILL.md");
+  const skillHash = createHash("sha256").update(readFileSync(skill)).digest("hex");
+  writeFileSync(
+    path.join(f.root, "skills/release.json"),
+    JSON.stringify({ version: "1.1.0", userVersionRange: ">=1.0.0" }),
+  );
+  writeFileSync(skill, "uncommitted");
+  const result = buildRelease(f.root, f.key, "v1.1.0");
+  const manifest = JSON.parse(
+    readFileSync(path.join(result.output, "webcross-skills.json"), "utf8"),
+  );
+  assert.equal(manifest.version, "1.1.0");
+  assert.equal(manifest.userVersionRange, ">=1.0.0");
+  assert.equal(manifest.files["skills/webcross-browser/SKILL.md"], skillHash);
 });
 
 for (const invalid of ["range", "reference", "missing", "type", "size"]) {

@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import semver from "semver";
 
-/** Builds from Git objects so uncommitted files cannot enter a release. */
+/** Builds skill assets from Git objects and reads the release declaration from the workspace. */
 export function buildRelease(root, keyPath, tag) {
   const privateKey = createPrivateKey(readFileSync(keyPath));
   if (privateKey.asymmetricKeyType !== "ed25519") {
@@ -25,7 +25,7 @@ export function buildRelease(root, keyPath, tag) {
     execFileSync("git", ["-C", root, ...args], { maxBuffer: 8 * 1024 * 1024 });
   const commit = git("rev-parse", "HEAD").toString().trim();
   const { version, userVersionRange } = JSON.parse(
-    git("show", `${commit}:skills/release.json`),
+    readFileSync(path.join(root, "skills/release.json"), "utf8"),
   );
   if (
     !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version) ||
@@ -44,7 +44,7 @@ export function buildRelease(root, keyPath, tag) {
     git("rev-parse", `${tag}^{commit}`).toString().trim() !== commit
   ) {
     throw new Error(
-      "The release tag must match the committed Skill version and HEAD.",
+      "The release tag must match the Skill version and HEAD.",
     );
   }
   const skillDirectories = [

@@ -35,6 +35,20 @@ jobs:
           node-version: "24"
       - run: npm install --global pnpm@11.28.8
       - run: pnpm install --frozen-lockfile
+      - name: Set release version from tag
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+
+          const tag = process.env.GITHUB_REF_NAME;
+          if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag ?? '')) {
+            throw new Error('A stable version tag is required.');
+          }
+          const file = 'skills/release.json';
+          const release = JSON.parse(readFileSync(file, 'utf8'));
+          release.version = tag.slice(1);
+          writeFileSync(file, `${JSON.stringify(release, null, 2)}\n`);
+          NODE
       - name: Validate mirror credentials
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
