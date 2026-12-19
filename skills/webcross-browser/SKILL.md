@@ -110,7 +110,8 @@ or `content.path`).
 Check `freshness` (`current`, `pending`, `unavailable`) and `completeness`
 (`complete`, `partial`). If unavailable, check `Page.getState`. For partial
 results, check `limitations`. If changes are pending and stability matters, wait
-and retry within a limit. Even complete documents are selective; missing entries
+and retry within a limit. `complete` describes coverage and can coexist with
+`pending`. Even complete documents are selective; missing entries
 cannot prove absence.
 
 ### Controls
@@ -178,7 +179,8 @@ restoration, use `Page.list` and observe again.
   pre-scroll with `Input.scroll` before clicking, and avoid `force: true` as a
   routine fallback. Use `Page.click` only for raw viewport coordinates (e.g.
   canvas) without scrolling. When a click opens tabs, read `openedPages` and
-  confirm readiness before acting.
+  confirm readiness before acting. CSS selectors search the main document.
+  Use a current ID from `DOM.getAXTree` for iframe targets.
 - **Typing, keys & files**: `Input.type` appends by default (pass `clear: true`
   to replace, or `text: "", clear: true` to clear). Never use
   `Input.type` on file inputs—use `File.handleChooser` with `files` and the
@@ -188,17 +190,29 @@ restoration, use `Page.list` and observe again.
   `month`, `week` or `color` controls, inspect with `DOM.inspectSelect` first
   and pass exact values to `Input.select` (`selections: [{ value }]` for
   `<select>`, `value` for other types). Open custom dropdowns and choose via
-  ordinary input actions.
+  ordinary input actions. If a semantic option has no interaction area, click
+  the visible matching row in that popup and verify the selected value.
 - **Scrolling**: Use `Input.scroll` to browse lists, trigger lazy loading or
-  reveal elements for inspection—not before `Input.click`. Its three modes
+  reveal elements for inspection—not before `Input.click`. Its ordinary forms
   (`target`, `edge`, `deltaX`/`deltaY`) are mutually exclusive; target nested
   scrollers via `container` or `x`/`y`. If `observation.status !== "stable"` or
   `goal.status === "unknown"`, query state with `deltaX: 0, deltaY: 0` before
-  sending more movement.
+  sending more movement on an ordinary scroll surface.
+- **Maps, canvases and custom controls**: Locate a visible point clear of
+  overlays. Use `Input.scroll` with `mode: "wheel"`, main viewport CSS `x`/`y`
+  and a nonzero `deltaX` or `deltaY` (positive right/down). Omit `container`,
+  `target`, `edge` and `axis`. This sends one wheel gesture without distance
+  correction. `wheel-sent` confirms input only. Use `Input.drag` to pan.
+  Compare zoom, center or other relevant state before and after each gesture.
+  Allow animations to settle. Check the URL
+  in `Page.getState`, a live label via `DOM.getDetails`, or the affected
+  region via `Page.screenshot`. Zero displacement or an unavailable scroll
+  observation can accompany a successful zoom. Do not repeat input until
+  you have checked its effect.
 - **Navigation, screenshots & images**: `Page.navigate` returning
   `accepted: true` or an immediate `status: "ready"` may still reflect the
   previous document; confirm `Page.loaded` or destination evidence before
-  querying targets. Reuse existing evidence first. Use `Page.screenshot` only
+  querying targets. After redirects, check the final URL in `Page.getState` before retrying. Reuse existing evidence first. Use `Page.screenshot` only
   when the user requests one, visual verification is needed, or an image
   would substantially help the user make a decision, perform a manual step,
   verify a key result, understand page content or locate a problem. Capture
@@ -233,7 +247,8 @@ restoration, use `Page.list` and observe again.
   Check cookie state before retrying. Verify site state before claiming login
   or session recovery.
 - Before collecting page data, start automatic mouse movement with `Input.move`
-  and `auto: true`. Stop it with `auto: false` on completion, failure or
+  and `auto: true`. Restart it after navigation or dialog handling if collection
+  continues. Stop it with `auto: false` on completion, failure or
   cancellation. In Workflows use `finally`.
 - Never restart shared services, change access settings or switch backends to
   work around a blocker.

@@ -42,8 +42,9 @@ the execution deadline.
 
 Use typed JSON input and output, and follow the [authoring guide](../webcross-browser/references/workflow-orchestration.md)
 (or `Workflow.getGuide`) for the QuickJS-NG sandbox limits, banned globals, SDK
-methods, serialization rules, and Workshop saving contract. Pair automatic
-`Input.move` during collection with `auto: false` in `finally`.
+methods, serialization rules, and Workshop saving contract. Restart automatic
+`Input.move` after navigation or dialog handling if collection continues.
+Stop it with `auto: false` in `finally`.
 
 ## Use evidence that answers the question
 

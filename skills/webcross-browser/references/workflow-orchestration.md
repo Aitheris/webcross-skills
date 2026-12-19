@@ -31,13 +31,21 @@ source file.
   current input schema. Use `api.sleep(ms)` for bounded delays.
 - `api.waitFor(options, trigger)` listens before running the trigger. Scope the
   event to the target and expected outcome. Check state before retrying after
-  a timeout. Pauses count toward the script deadline.
+  a timeout. For unknown redirects, wait for page-scoped load or failure
+  without exact URL matching, then verify the final URL and destination
+  content with `Page.getState` and a targeted read. Pauses count toward the script deadline.
 - Reserve `DOM.getAXTree` for discovery or layout changes rather than pagination
   or polling loops, and check availability and coverage. Read controls with
   `api.readText(observation.interactive)` or text with `api.readText(observation.content)`
   inside a narrow helper scope so large strings (up to `4 MiB`) can be
   garbage-collected inside the `64 MiB` heap. Follow the Browser Skill to match
   containers on the same page and version, and pass the control ID unchanged.
+
+A `running` receipt confirms startup only. Check `Workflow.status` for the
+terminal result. A `complete` AX capture can still have `pending` changes.
+Verify the expected state before dependent steps.
+Restart automatic movement after navigation or dialog handling when collecting
+more data, and stop it in `finally`.
 
 ## Example project
 
@@ -102,7 +110,8 @@ Use the source definition with `files`. Omit the Workshop-only `kind` and
 
 Keep dependent steps sequential. Batch up to eight independent calls.
 Await all platform operations before returning. Wrap allowed per-item failures
-in `try/catch` and return them as business data. Return plain JSON values up
+in `try/catch` and return them as business data. Omit undefined fields or use null
+when allowed, including in Action parameters. Return plain JSON values up
 to 4 MiB: returning nothing produces `output: null`, and non-plain objects such
 as `Date`, `Map` or `Set` must be converted to strings, arrays or plain objects
 first. For larger reports, save the file without overwriting an existing target
